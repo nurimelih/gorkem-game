@@ -39,7 +39,7 @@ sahile ulaşırsın. Yokuşlar hızlanmayı etkiler. Virajlarda direksiyonu kull
   [streets.js](./streets.js) içindeki koordinat dönüşümüyle birlikte güncelle.
 - [reactions.js](./reactions.js) yayalar, kediler ve köpekler için araçların
   yönü ve hızına göre kaçış alanı arar. Kaçamayanlar araç geçene kadar yerde kalır.
-- [ambience.js](./ambience.js) trafik, sahil, hayvan ve çevre seslerini üretir.
+- [ambience.js](./ambience.js) ortam kayıtlarını ve ses efektlerini çalar.
   [talk.js](./talk.js) yakın yayaların konuşmalarını balonlarda gösterir.
   Tarayıcı yerel bir Türkçe ses sunuyorsa diyalogları seslendirir.
   Aksi hâlde karakterlerin hece benzeri sesleri duyulur.
@@ -52,10 +52,18 @@ sahile ulaşırsın. Yokuşlar hızlanmayı etkiler. Virajlarda direksiyonu kull
   sonra sahneyi çizer. Trafik belirli rotaları izler ve önünde araç varsa
   yavaşlar. Yayalar iki hedef arasında yürür. Bu rotaları görmek için **I**
   tuşuna bas veya **◎** düğmesine dokun.
-- Web Audio motor, fren ve fotoğraf seslerini üretir. [engine-audio.js](./engine-audio.js)
-  egzoz darbelerini filtrelenmiş hava emiş sesiyle birleştirir. Hız, gaz ve sanal
-  vites geçişleri ses üzerinde etkilidir; sürüş davranışını değiştirmez.
-  Harici ses veya görsel dosyası gerekmez.
+- [soundscape.js](./soundscape.js) park, meydan ve kıyıya olan uzaklığa göre
+  kayıtların seviyesini ayarlar. Oyuncu aracının motor sesi kapalıdır.
+
+## Ortam kayıtları
+
+Freesound kayıtlarından kısa bölümler alındı, filtrelendi, ses seviyeleri
+dengelendi ve kesintisiz döngüler için tek kanallı MP3 olarak HTML içine gömüldü.
+
+- [İstanbul sokağı](https://freesound.org/people/fielastro/sounds/250507/) — fielastro, CC0
+- [Boğaziçi Üniversitesi kafeteryası](https://freesound.org/people/sonically_sound/sounds/625112/) — sonically_sound, CC0
+- [Parkta kuş sesleri](https://freesound.org/people/WhisperingEarth/sounds/799143/) — WhisperingEarth, CC0
+- [Small Harbor Ambiance](https://freesound.org/people/micmussfilm/sounds/848489/) — Micmuss Film Entertainment, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## Düzenleme ve derleme
 

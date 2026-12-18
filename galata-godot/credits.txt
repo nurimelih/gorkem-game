@@ -1,0 +1,66 @@
+Galata · Gündüz Turu
+
+Godot Engine, MIT · https://godotengine.org/license/
+This game uses Godot Engine, available under the following license:
+Copyright (c) 2014-present Godot Engine contributors.
+Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+## Ortam kayıtları
+
+Freesound kayıtlarından kısa bölümler alındı, filtrelendi, ses seviyeleri
+dengelendi ve kesintisiz döngüler için tek kanallı MP3 olarak HTML içine gömüldü.
+
+- [İstanbul sokağı](https://freesound.org/people/fielastro/sounds/250507/) — fielastro, CC0
+- [Boğaziçi Üniversitesi kafeteryası](https://freesound.org/people/sonically_sound/sounds/625112/) — sonically_sound, CC0
+- [Parkta kuş sesleri](https://freesound.org/people/WhisperingEarth/sounds/799143/) — WhisperingEarth, CC0
+- [Small Harbor Ambiance](https://freesound.org/people/micmussfilm/sounds/848489/) — Micmuss Film Entertainment, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+## Cephe ve zemin dokuları
+
+Poly Haven'ın CC0 dokuları [Beige Wall](https://polyhaven.com/a/beige_wall_001),
+[Red Brick](https://polyhaven.com/a/red_brick_03) ve
+[Wall Bricks Plaster](https://polyhaven.com/a/wall_bricks_plaster)
+derlemede HTML dosyasına gömülür.
+
+Yol ve kaldırım için [Asphalt 02](https://polyhaven.com/a/asphalt_02) ve
+[Concrete Pavers](https://polyhaven.com/a/concrete_pavers) kullanılır (Poly Haven, CC0).
+
+Model preparation with Three.js
+The MIT License
+
+Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

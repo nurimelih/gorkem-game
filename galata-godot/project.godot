@@ -1,0 +1,24 @@
+config_version=5
+
+[application]
+config/name="Galata"
+config/icon="res://icon.svg"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+
+[display]
+window/size/viewport_width=1152
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[audio]
+general/text_to_speech=true
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=true
+lights_and_shadows/directional_shadow/size=2048
+environment/defaults/default_clear_color=Color(0.56,0.78,0.94,1)
+textures/vram_compression/import_etc2_astc=true
