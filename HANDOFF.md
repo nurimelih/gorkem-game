@@ -1,4 +1,4 @@
-# Galata: Gece Turu — Devir Notu
+# Galata: Gündüz Turu — Devir Notu
 
 Bu oyun, Görkem için Three.js ve Web Audio ile hazırlanmış bağımsız bir tarayıcı
 oyunudur. Çalışmaya bu dizinde devam et; ayrı bir proje olan Anser deposuna
@@ -11,7 +11,7 @@ destekleyen güncel bir tarayıcıda aç. Oynamak için kurulum, sunucu veya int
 bağlantısı gerekmez.
 
 - **WASD** veya **ok tuşları:** Sür veya yürü. **Boşluk:** El freni.
-- **E:** Duran araçtan in veya yakındaki kullanılabilir araca bin. Yaya modunda
+- **H:** Korna. **E:** Duran araçtan in veya yakındaki kullanılabilir araca bin. Yaya modunda
   sarı harita işaretleri kullanılabilir araçları gösterir. **R**, seni en son
   sürdüğün araca geri götürür.
 - **I:** Trafik ve yaya rotalarını göster. **Esc:** Duraklat veya devam et.
@@ -20,11 +20,10 @@ bağlantısı gerekmez.
   yerine **İleri** görünür, **Fren** gizlenir. Araç değiştirmek için üstteki
   **İn/Bin** düğmesine dokun.
 
-Şehirde 58 yaya, 14 trafik aracı ve oyuncunun sürebileceği dört araç var:
+Merkezde 58 yaya, 14 trafik aracı ve oyuncunun sürebileceği dört araç var:
 başlangıç arabası, taksi, station wagon ve sedan. Üç fotoğraf noktası
 tamamlandığında bir kartpostal oluşur. Araç değiştirince rotadaki ilerleme
-korunur. Motor sesi gaza ve sanal vites geçişlerine tepki verir; yağmur sesi
-yürürken de duyulur.
+korunur. Motor sesi gaza ve sanal vites geçişlerine tepki verir.
 
 ## HTML’yi doğrudan düzenleme — npm gerekmez
 
@@ -44,7 +43,8 @@ derlemeden önce ilgili kaynak dosyalarına aktar.
 
 - [game.js](./galata-night/game.js): Oyun döngüsü, kontroller, araç değiştirme,
   yayalar, trafik ve fotoğraf rotası.
-- [world.js](./galata-night/world.js): 3B sahne, modeller, ışıklar ve yansımalar.
+- [streets.js](./galata-night/streets.js) yol merkezlerini ve yakın yapı adalarını hesaplar.
+- [world.js](./galata-night/world.js): 3B sahne, modeller, ışıklar ve peyzaj.
 - [engine-audio.js](./galata-night/engine-audio.js): Motor sesinin üretimi ve vites davranışı.
 - [index.html](./galata-night/index.html) ve [style.css](./galata-night/style.css): Arayüz.
 
@@ -53,12 +53,12 @@ Bu dosyanın bulunduğu dizinden:
 ```sh
 cd galata-night
 npm ci
-node --test engine-audio.test.js
+node --test
 npm run build
 ```
 
 Derleme, [Galata-Gece-Turu.html](./Galata-Gece-Turu.html) dosyasını bir üst dizine
-yazar. Devirden önce üç motor testi geçti. Chrome’da fotoğraf ilerlemesini
+yazar. Motor, yol ağı ve canlıların tepkilerine yönelik 13 test geçti. Chrome’da fotoğraf ilerlemesini
 koruyarak araç değiştirme, motorun gaza tepkisi, yaya modunda motorun susması ve
 sesi kapatma doğrulandı. Chrome telefon emülasyonunda iki parmakla gaz ve
 dönüş, fren ve araçtan inip binme de denendi.

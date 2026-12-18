@@ -1,6 +1,11 @@
+import { react } from './reactions.js';
+import { ambience } from './ambience.js';
+import { conversation } from './talk.js';
+import { installLandscape, alignVehicle } from './landscape.js';
+import { east, south, terrain, nearbyBlocks, districtSeed, district, landscape, grade, roadAngle, bay } from './streets.js';
 import * as T from 'three';
-import { createEngine } from './engine-audio.js';
-import { blocks, carMesh, checkpoints, makeWorld, marker, pedestrian, random, sidewalks } from './world.js';
+import { soundscape } from './soundscape.js';
+import { blocks, carMesh, checkpoints, makeWorld, marker, animal, pedestrian, random, sidewalks } from './world.js';
 
 const $ = id => document.getElementById(id);
 const ui = Object.fromEntries([
@@ -10,6 +15,7 @@ const ui = Object.fromEntries([
 const clamp = T.MathUtils.clamp;
 const mix = T.MathUtils.lerp;
 const mod = T.MathUtils.euclideanModulo;
+installLandscape();
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(54, innerWidth / innerHeight, .13, 410);
 const startPose = { x: 0, z: 61, heading: 0 };
@@ -31,17 +37,14 @@ function audio() {
   const samples = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
   const noise = samples.getChannelData(0);
   for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1;
-  const updateEngine = createEngine(context, samples, mute);
-  const drizzle = context.createBufferSource(), tone = context.createBiquadFilter(), rain = context.createGain();
-  drizzle.buffer = samples; drizzle.loop = true; tone.type = 'lowpass'; tone.frequency.value = 980; rain.gain.value = 0;
-  drizzle.connect(tone).connect(rain).connect(mute); drizzle.start();
+  const friction = context.createBufferSource(), tone = context.createBiquadFilter(), skidGain = context.createGain();
+  friction.buffer = samples; friction.loop = true; tone.type = 'lowpass'; tone.frequency.value = 980; skidGain.gain.value = 0;
+  friction.connect(tone).connect(skidGain).connect(mute); friction.start();
   return {
-    context, mute,
-    update(speed, active, skid, engine = active, throttle = 0) {
+    context, mute, ...ambience(context,mute),
+    brake(skidding) {
       const t = context.currentTime;
-      updateEngine(speed, throttle, engine);
-      rain.gain.setTargetAtTime(active ? (skid ? .28 : .13) : 0, t, .13);
-      tone.frequency.setTargetAtTime(skid ? 2600 : 880 + Math.abs(speed) * 21, t, .12);
+      skidGain.gain.setTargetAtTime(skidding ? .035 : 0, t, .13);
     },
     chime(final) {
       const now = context.currentTime;
@@ -50,7 +53,7 @@ function audio() {
         const t = now + .068 * i;
         note.type = 'sine'; note.frequency.value = f;
         v.gain.setValueAtTime(.001, t);
-        v.gain.exponentialRampToValueAtTime(.16, t + .025);
+        v.gain.exponentialRampToValueAtTime(.065, t + .025);
         v.gain.exponentialRampToValueAtTime(.001, t + .58);
         note.connect(v).connect(mute); note.start(t); note.stop(t + .6);
       }
@@ -92,6 +95,7 @@ function debugLine(points, material, parent = labs) {
   return line;
 }
 let traffic = [], people = [];
+const pets = [];
 function makeActors() {
   const routes = [
     [[-27.9, 53], [-27.9, -21.9], [-2.1, -21.9], [-2.1, 53]],
@@ -123,6 +127,11 @@ function makeActors() {
   for (const x of [-10.15, -8.7, -3.4, 3.4, 8.7, 10.15]) {
     footRoutes.push(Math.abs(x) > 8 ? [x, -64, x, -78] : [x, -62, x, -64.4]);
   }
+  for (let i=0;i<14;i++) {
+    const pet = animal(i%2 ? 'köpek' : 'kedi',i);
+    scene.add(pet.g);
+    pets.push(pet);
+  }
   const flagGeo = new T.OctahedronGeometry(.15), flagMat = new T.MeshBasicMaterial({ color: 0x77fff0 });
   people = footRoutes.map(([x, z, ex, ez], i) => {
     const body = pedestrian(coats[i % coats.length], skins[i % skins.length]);
@@ -135,45 +144,13 @@ function makeActors() {
   });
 }
 
-const rainCount = 720;
-const rainPositions = new Float32Array(rainCount * 6);
-const drops = Array.from({ length: rainCount }, () => ({
-  x: random() * 64 - 32, y: random() * 24, z: random() * 64 - 32, v: 13 + random() * 14,
-}));
-const rainGeo = new T.BufferGeometry();
-rainGeo.setAttribute('position', new T.BufferAttribute(rainPositions, 3).setUsage(T.DynamicDrawUsage));
-const rain = new T.LineSegments(rainGeo, new T.LineBasicMaterial({ color: 0xa6c2ee, transparent: true, opacity: .29, depthWrite: false }));
-rain.frustumCulled = false;
-rain.layers.set(1);
-camera.layers.enable(1);
-scene.add(rain);
-function rainfall(dt) {
-  const subject = onFoot ? walker : pose;
-  const x = mix(camera.position.x, subject.x, .45), z = mix(camera.position.z, subject.z, .45);
-  for (let i = 0; i < rainCount; i++) {
-    const drop = drops[i], at = i * 6;
-    drop.y -= drop.v * dt; drop.x -= dt * 2.5;
-    if (drop.y < .18) { drop.y += 24; drop.z = random() * 64 - 32; }
-    const dx = mod(drop.x + 32, 64) - 32;
-    rainPositions[at] = dx + x; rainPositions[at + 1] = drop.y; rainPositions[at + 2] = z + drop.z;
-    rainPositions[at + 3] = dx + x + .087; rainPositions[at + 4] = drop.y + drop.v * .021; rainPositions[at + 5] = z + drop.z + .03;
-  }
-  rainGeo.attributes.position.needsUpdate = true;
-}
-
-let renderer, player, avatar, beacon;
+let stream, renderer, player, avatar, beacon;
 let garage = [];
 const ahead = new T.Vector3();
 const closeAhead = new T.Vector3();
 const look = new T.Vector3(0, 5, 24), desired = new T.Vector3(), focus = new T.Vector3();
-function blocked(x, z, margin) {
-  return Math.abs(x) > 46 || z > 65 || z < -82 ||
-    blocks.some(b => Math.abs(x - b.x) < b.w + margin && Math.abs(z - b.z) < b.d + margin);
-}
-function terrain(x, z) {
-  if (z < -57 && Math.abs(x) < 14) return 'MEYDAN';
-  return [-30, 0, 30].some(lane => Math.abs(x - lane) < 5) ||
-    [-53, -24, 24, 55].some(cross => Math.abs(z - cross) < 5) ? 'ISLAK ASFALT' : 'KALDIRIM';
+function hitsScenery(x, z, margin) {
+  return blocks.some(b => Math.abs(x - b.x) < b.w + margin && Math.abs(z - b.z) < b.d + margin);
 }
 function carClearance(g, x, z, halfWidth, halfLength) {
   const ox = x - g.position.x, oz = z - g.position.z;
@@ -181,7 +158,7 @@ function carClearance(g, x, z, halfWidth, halfLength) {
   return Math.max(Math.abs(ox * cos - oz * sin) - halfWidth, Math.abs(ox * sin + oz * cos) - halfLength);
 }
 function walkable(x, z, from) {
-  if (blocked(x, z, .28) || garage.some(({ g }) => carClearance(g, x, z, 1.17, 2.03) < 0)) return false;
+  if (hitsScenery(x, z, .28) || garage.some(({ g }) => carClearance(g, x, z, 1.17, 2.03) < 0)) return false;
   return traffic.every(({ g }) => {
     const clearance = carClearance(g, x, z, 1.17, 2.03);
     return clearance >= 0 || (from && clearance > carClearance(g, from.x, from.z, 1.17, 2.03));
@@ -228,27 +205,28 @@ function drive(dt) {
   }
   const dx = Math.sin(pose.heading), dz = -Math.cos(pose.heading);
   const x = pose.x + dx * pose.speed * dt, z = pose.z + dz * pose.speed * dt;
+  const slope = grade(pose.x,pose.z,pose.heading);
+  if (!brake && throttle) pose.speed = clamp(pose.speed-dt*slope*8,-7,offRoad?7:20);
   const ends = [-1.12, 1.12];
-  const hitsBuilding = ends.some(end => blocked(x + end * dx, z + end * dz, .87));
+  const hitsBuilding = ends.some(end => hitsScenery(x + end * dx, z + end * dz, .87));
   const hitsCar = [...garage, ...traffic].some(car => {
     const { g } = car;
     return car !== player && carClearance(g, x, z, 1.77, 2.8) < 0 &&
       Math.hypot(x - g.position.x, z - g.position.z) < Math.hypot(pose.x - g.position.x, pose.z - g.position.z);
   });
-  const yields = people.some(({ g }) => Math.hypot(g.position.x - x, g.position.z - z) < 1.32 &&
-    Math.hypot(g.position.x - x, g.position.z - z) < Math.hypot(g.position.x - pose.x, g.position.z - pose.z));
-  if (hitsBuilding || hitsCar || yields) {
-    if (Math.abs(pose.speed) > 3 && noticeUntil < elapsed) notify(yields ? 'Yayaya yol ver' : hitsCar ? 'Trafiğe dikkat' : 'Dar sokak • R ile yola dön', 1.05);
+  if (hitsBuilding || hitsCar) {
+    if (Math.abs(pose.speed) > 3 && noticeUntil < elapsed) notify(hitsCar ? 'Trafiğe dikkat' : 'Dar sokak • R ile yola dön', 1.05);
     pose.speed = 0;
   } else {
+    // Keep the car's compass bearing when the road bends beneath it.
+    pose.heading += roadAngle(pose.x,pose.z,pose.heading) - roadAngle(x,z,pose.heading);
     pose.x = x; pose.z = z;
   }
   player.g.position.set(pose.x, offRoad ? .22 : .031, pose.z);
   player.g.rotation.set(0, -pose.heading, steer * Math.min(Math.abs(pose.speed) * .0018, .03));
   player.setBraking(brake || (throttle < 0 && pose.speed >= 0));
   for (const wheel of player.wheels) wheel.rotation.x -= pose.speed * dt / .32;
-  const underPower = !brake && throttle !== 0 && pose.speed * throttle >= 0;
-  sound?.update(pose.speed, true, brake && Math.abs(pose.speed) > 4, true, underPower ? 1 : 0);
+  sound?.brake(brake && Math.abs(pose.speed)>4);
   const target = checkpoints[checkpoint];
   const distance = Math.hypot(target.x - pose.x, target.z - pose.z);
   if (distance < 3.0) {
@@ -264,7 +242,123 @@ function drive(dt) {
     notify('Fotoğraf çekildi!', 1.7);
     return;
   }
-  ui.distance.textContent = `${Math.ceil(distance)} m · ${target.hint}`;
+  ui.distance.textContent = `${Math.ceil(distance)} m · ${distance > 90 ? "Haritadaki sarı işareti takip et." : target.hint}`;
+}
+
+// Reuse outer-neighbourhood actors and their route buffers as blocks leave view.
+const locals = new Map(), spareCars = [], spareWalkers = [];
+let lastDistrict = '';
+function populate({x, z}) {
+  const district = Math.floor(x / 16) + ',' + Math.floor(z / 16);
+  if (lastDistrict === district) return;
+  lastDistrict = district;
+  const plots = nearbyBlocks(x, z, 86);
+  for (const [id, pair] of locals) {
+    if (plots.has(id)) continue;
+    for (const actor of pair) {
+      scene.remove(actor.g);
+      labs.remove(actor.line);
+      if (actor.flag) {
+        labs.remove(actor.flag);
+        people.splice(people.indexOf(actor), 1);
+        spareWalkers.push(actor);
+      } else {
+        traffic.splice(traffic.indexOf(actor), 1);
+        spareCars.push(actor);
+      }
+    }
+    locals.delete(id);
+  }
+  for (const [id, {i,j,l,r,n,s}] of plots) {
+    if (locals.has(id)) continue;
+    const inlet = bay(i,j);
+    if (inlet?.u === 1) continue;
+    const hash = districtSeed(i,j);
+    const pair = [];
+    if (!inlet && hash % 3 === 0) {
+      const path = loopPath([[l-3,s+3],[l-3,n-3],[r+3,n-3],[r+3,s+3]]);
+      const length = path.getLength();
+      const car = spareCars.pop() ?? carMesh([0xf0b546,0x557684,0xc05045,0xe2dfcc][hash%4], 'sedan');
+      Object.assign(car, {path, length, progress:length*(hash%101)/101, speed:5, cruise:6+hash%3});
+      car.g.position.copy(path.getPoint(car.progress/length));
+      const points = path.getSpacedPoints(64).map(p => p.setY(.28));
+      car.line ??= debugLine(points, yellowLine);
+      car.line.geometry.setFromPoints(points);
+      car.line.geometry.computeBoundingSphere();
+      traffic.push(car);
+      pair.push(car);
+    }
+    const side = (inlet ? inlet.u === 0 : hash % 2) ? l+1.45 : r-1.45;
+    const points = [new T.Vector3(side,.29,n+2), new T.Vector3(side,.29,s-2)];
+    const person = spareWalkers.pop() ?? pedestrian([0x506383,0xa67138,0x804357][hash%3],0xc79a7f);
+    Object.assign(person, {placed:false,down:0,chatUntil:0,x:side, ex:side, z:n+2, ez:s-2, t:(hash%97)/97, ground:.245,
+      phase:0, dir:1, pace:1.1/(s-n-4)});
+    person.flag ??= people[0].flag.clone();
+    person.line ??= debugLine(points, tealLine);
+    person.line.geometry.setFromPoints(points);
+    person.line.geometry.computeBoundingSphere();
+    labs.add(person.flag);
+    people.push(person);
+    pair.push(person);
+    for (const actor of pair) {
+      scene.add(actor.g);
+      labs.add(actor.line);
+    }
+    locals.set(id, pair);
+  }
+}
+
+function placePets(subject) {
+  const i=east.index(subject.x), j=south.index(subject.z);
+  for (const [k,p] of pets.entries()) {
+    if (p.placed && Math.hypot(subject.x-p.g.position.x,subject.z-p.g.position.z)<67) continue;
+    let x=east.at(i+(k%3)-1), z=south.at(j+(Math.floor(k/3)%3)-1);
+    if (k===0) { x=east.at(i); z=south.at(j); }
+    if (k===1) { x=east.at(i); z=south.at(j)-6; }
+    if (k>=9) { x=east.at(i+1); z=south.at(j+1)-8-(k-9)*3; }
+    const edge = bay(east.index(x),south.index(z));
+    if (edge) x=edge.u===2 ? edge.right+5 : edge.left-5;
+    if (x===0 && z<-58 && z>-85) x=-30;
+    const span = 4.6;
+    Object.assign(p,{x:x-span,ex:x+span,z,ez:z,t:.18+(k*.37)%.64,
+      pace:.11+.018*(k%4),dir:1,phase:k,down:0,placed:false});
+
+  }
+}
+
+function moveResident(p,dt,vehicles) {
+  const pos=p.g.position;
+  if (!p.placed) {
+    pos.set(mix(p.x,p.ex,p.t),.03,mix(p.z,p.ez,p.t));
+    p.placed=true;
+  }
+  const previous=p.action;
+  p.action=react(p,dt,vehicles,(x,z)=>!hitsScenery(x,z,.22) &&
+    !garage.some(car=>car!==player && carClearance(car.g,x,z,1.15,2.12)<0));
+  const fallen=p.action==='down', running=p.action==='flee';
+  if (running && previous!==p.action && p.kind && pos.distanceToSquared(camera.position)<225) sound?.effect(p.kind);
+  if (p.action==='walk') {
+    const x=mix(p.x,p.ex,p.t), z=mix(p.z,p.ez,p.t);
+    const dist=Math.hypot(x-pos.x,z-pos.z);
+    if (dist<.15 && !(p.chatUntil>elapsed)) {
+      p.t+=dt*p.dir*p.pace;
+      if (p.t>=1 || p.t<=0) { p.t=clamp(p.t,0,1);p.dir*=-1; }
+    }
+    const dx=mix(p.x,p.ex,p.t)-pos.x,dz=mix(p.z,p.ez,p.t)-pos.z;
+    const scale=Math.min(1,dt*2.35/Math.max(.001,Math.hypot(dx,dz)));
+    if (Math.abs(dx)+Math.abs(dz)>.001) p.g.rotation.y=Math.atan2(-dx,-dz);
+    pos.x+=dx*scale; pos.z+=dz*scale;
+  }
+  p.phase+=dt*(running?19:8.6);
+  p.g.rotation.order='YXZ';
+  p.g.rotation.x=mix(p.g.rotation.x,fallen && !p.kind ? -Math.PI/2 : 0, 1-Math.exp(-dt*(fallen?30:8)));
+  p.g.scale.y=mix(p.g.scale.y,p.g.scale.x*(fallen && p.kind ? .24 : 1),1-Math.exp(-dt*22));
+  const sidewalk=terrain(pos.x,pos.z)==='KALDIRIM';
+  pos.y=(sidewalk ? .24 : .035)+(p.kind?0:Math.abs(Math.sin(p.g.rotation.x))*.15);
+  if (!fallen) pos.y+=Math.abs(Math.sin(p.phase))*.035;
+  if (p.flag) p.flag.position.set(p.dir>0?p.ex:p.x,.61,p.dir>0?p.ez:p.z);
+  if (p.tail) p.tail.rotation.z=Math.sin(p.phase)*.38;
+  animateStride(p.limbs,fallen || (p.chatUntil>elapsed && !running) ? 0 :Math.sin(p.phase)*(running ? .82 : .46));
 }
 
 function moveActors(dt) {
@@ -285,16 +379,10 @@ function moveActors(dt) {
     g.rotation.y = Math.atan2(here.x - next.x, here.z - next.z);
     for (const wheel of car.wheels) wheel.rotation.x -= car.speed * dt / .32;
   }
-  for (const p of people) {
-    p.t += dt * p.dir * p.pace;
-    if (p.t >= 1 || p.t <= 0) { p.t = clamp(p.t, 0, 1); p.dir *= -1; }
-    p.phase += dt * 8.6;
-    p.g.position.set(mix(p.x, p.ex, p.t), p.ground + Math.abs(Math.sin(p.phase)) * .042, mix(p.z, p.ez, p.t));
-    p.g.rotation.y = Math.atan2((p.x - p.ex) * p.dir, (p.z - p.ez) * p.dir);
-    p.flag.position.set(p.dir > 0 ? p.ex : p.x, .61, p.dir > 0 ? p.ez : p.z);
-    const swing = Math.sin(p.phase) * .5;
-    animateStride(p.limbs, swing);
-  }
+  const vehicles = [...garage.map(car=>({g:car.g,speed:car.pose.speed})), ...traffic];
+  placePets(onFoot ? walker : pose);
+  for (const p of people) moveResident(p,dt,vehicles);
+  for (const p of pets) moveResident(p,dt,vehicles);
 }
 
 function chase(dt) {
@@ -304,7 +392,7 @@ function chase(dt) {
   const back = onFoot ? 4.1 : 6.7 + f * 1.8;
   desired.set(subject.x - dx * back, onFoot ? 2.65 : 3.75 + f * .95, subject.z - dz * back);
   for (let t = .25; t <= 1; t += .25) {
-    if (blocked(mix(subject.x, desired.x, t), mix(subject.z, desired.z, t), .4)) {
+    if (hitsScenery(mix(subject.x, desired.x, t), mix(subject.z, desired.z, t), .4)) {
       const safe = t - .23;
       desired.x = mix(subject.x, desired.x, safe);
       desired.z = mix(subject.z, desired.z, safe);
@@ -312,7 +400,7 @@ function chase(dt) {
     }
   }
   camera.position.lerp(desired, 1 - Math.exp(-7 * dt));
-  if (blocked(camera.position.x, camera.position.z, .27)) camera.position.copy(desired);
+  if (hitsScenery(camera.position.x, camera.position.z, .27)) camera.position.copy(desired);
   const lead = onFoot ? 1.2 : 2.8 + f;
   focus.set(subject.x + dx * lead, 1.1 + f * .28, subject.z + dz * lead);
   look.lerp(focus, 1 - Math.exp(-10 * dt));
@@ -324,11 +412,50 @@ const svg = (tag, attrs) => {
   ui.map.append(node);
   return node;
 };
-for (const x of [-30, 0, 30]) svg('rect', { x: x - 4.6, y: -56, width: 9.2, height: 122, fill: '#444256' });
-for (const z of [-53, -24, 24, 55]) svg('rect', { x: -40, y: z - 4.6, width: 80, height: 9.2, fill: '#444256' });
-svg('circle', { cx: 0, cy: -71, r: 8, fill: '#6c5662', stroke: '#cda785' });
-const mapTarget = svg('circle', { r: 4.2, fill: '#ffcb73' });
-const mapPlayer = svg('path', { d: 'M 0 -7 L 4.5 4 L 0 2 L -4.5 4 Z', fill: '#6cf8ef', stroke: '#10293a', 'stroke-width': '1.2' });
+const parkMap = svg('path', {fill:'#416842'});
+const waterMap = svg('path', {fill:'#25758e'});
+const squareMap = svg('path', {fill:'#aa825f'});
+const mapRoads = svg('path', {stroke:'#555669', 'stroke-width':9, fill:'none'});
+function panMap({x,z}) {
+  const origin = landscape(x,z);
+  ui.map.setAttribute('viewBox', `${origin.x-58} ${origin.z-80} 116 160`);
+  const areas = {park:'',sahil:'',meydan:''};
+  let path = '';
+  const point = (a,b) => {
+    const p = landscape(a,b);
+    return p.x.toFixed(1)+' '+p.z.toFixed(1);
+  };
+  for (let i=east.index(x-82);east.at(i)<x+82;i++) {
+    for (let j=south.index(z-100);south.at(j)<z+100;j++) {
+      const l=east.at(i), r=east.at(i+1), n=south.at(j), s=south.at(j+1);
+      const inlet=bay(i,j), kind=district(i,j);
+      if (!inlet?.u && !(i===2 && j===0)) {
+        path+='M'+point(l,n);
+        for(let k=1;k<=5;k++) path+='L'+point(l,mix(n,s,k/5));
+      }
+      if (!inlet?.v) {
+        path+='M'+point(l,n);
+        for(let k=1;k<=5;k++) path+='L'+point(mix(l,r,k/5),n);
+      }
+      if (kind in areas) areas[kind]+='M'+point(l,n)+'L'+point(r,n)+'L'+point(r,s)+'L'+point(l,s)+'Z';
+    }
+  }
+  parkMap.setAttribute('d',areas.park);
+  waterMap.setAttribute('d',areas.sahil);
+  squareMap.setAttribute('d',areas.meydan);
+  mapRoads.setAttribute('d',path);
+  mapPlayer.setAttribute('transform', `translate(${origin.x} ${origin.z}) rotate(${roadAngle(x,z,onFoot?walker.heading:pose.heading)*180/Math.PI})`);
+  const goal = checkpoints[checkpoint];
+  if (!goal) return;
+  const dest = landscape(goal.x,goal.z);
+  const scale = Math.max(1, Math.abs(dest.x-origin.x)/52, Math.abs(dest.z-origin.z)/74);
+  mapTarget.setAttribute('cx', origin.x+(dest.x-origin.x)/scale);
+  mapTarget.setAttribute('cy', origin.z+(dest.z-origin.z)/scale);
+}
+const towerPin=landscape(0,-72);
+svg('circle', { cx: towerPin.x, cy:towerPin.z, r:8, fill:'#6c5662', stroke:'#cda785' });
+const mapTarget = svg('circle', { r:4.2, fill:'#ffcb73' });
+const mapPlayer = svg('path', { d:'M 0 -7 L 4.5 4 L 0 2 L -4.5 4 Z', fill:'#6cf8ef', stroke:'#10293a' });
 const enterDistance = 3.25;
 function nearestCar() {
   let closest, distance = Infinity;
@@ -338,13 +465,13 @@ function nearestCar() {
   }
   return { closest, distance };
 }
+const available = [
+  { name: 'Görkem’in arabası', style: 'player', color: 0x9b344b, home: startPose },
+  { name: 'Sarı taksi', style: 'taxi', color: 0xe7b445, home: { x: -4.45, z: 61.2, heading: 0 } },
+  { name: 'Mavi station wagon', style: 'wagon', color: 0x3e6e9a, home: { x: 4.45, z: 3, heading: 0 } },
+  { name: 'Yeşil sedan', style: 'sedan', color: 0x547b55, home: { x: 34.45, z: -37, heading: 0 } },
+];
 function makeGarage() {
-  const available = [
-    { name: 'Görkem’in arabası', style: 'player', color: 0x9b344b, home: startPose },
-    { name: 'Sarı taksi', style: 'taxi', color: 0xe7b445, home: { x: -4.45, z: 61.2, heading: 0 } },
-    { name: 'Mavi station wagon', style: 'wagon', color: 0x3e6e9a, home: { x: 4.45, z: 3, heading: 0 } },
-    { name: 'Yeşil sedan', style: 'sedan', color: 0x547b55, home: { x: 34.45, z: -37, heading: 0 } },
-  ];
   garage = available.map(({ name, style, color, home }) => {
     const vehicle = carMesh(color, style, true);
     const pin = svg('rect', { x: -2.25, y: -3.4, width: 4.5, height: 6.8, rx: 1.2, fill: '#ffcb73', stroke: '#17111a', style: 'display:none' });
@@ -392,6 +519,7 @@ function release() {
   pointers.clear();
 }
 function setWalkMode(walking) {
+  if (walking!==onFoot) sound?.effect("door");
   onFoot = walking;
   avatar.g.visible = walking;
   player.setDriving(!walking);
@@ -405,11 +533,11 @@ function setWalkMode(walking) {
   for (const car of garage) {
     car.pin.style.display = walking ? '' : 'none';
     const { x, z, heading } = car.pose;
-    car.pin.setAttribute('transform', `translate(${x} ${z}) rotate(${heading * 180 / Math.PI})`);
+    car.pin.setAttribute('transform', `translate(${landscape(x,z).x} ${landscape(x,z).z}) rotate(${roadAngle(x,z,heading) * 180 / Math.PI})`);
   }
   if (walking) {
     ui.target.textContent = 'Yaya modu';
-    sound?.update(0, true, false, false);
+    sound?.brake(false);
   } else {
     selectTarget();
   }
@@ -450,13 +578,14 @@ function toggleVehicle() {
   notify('Arabadan indin', 1);
 }
 function resetCar() {
+  stream(savedPose.x, savedPose.z, renderer);
   const occupied = [...garage, ...traffic].filter(car => car !== player);
   const direction = savedPose.heading;
   const free = [0, -4.2, 4.2, -8.4, 8.4].map(offset => ({
     x: savedPose.x + Math.sin(direction) * offset,
     z: savedPose.z - Math.cos(direction) * offset,
     heading: direction,
-  })).find(({ x, z }) => [-1.12, 1.12].every(end => !blocked(x + Math.sin(direction) * end, z - Math.cos(direction) * end, .87)) &&
+  })).find(({ x, z }) => [-1.12, 1.12].every(end => !hitsScenery(x + Math.sin(direction) * end, z - Math.cos(direction) * end, .87)) &&
     occupied.every(({ g }) => Math.hypot(g.position.x - x, g.position.z - z) >= 3.8));
   if (!free) {
     notify('Dönüş noktası dolu; biraz sonra tekrar dene', 1.5);
@@ -475,7 +604,8 @@ function setState(next) {
   ui.touch.hidden = state !== 'run';
   if (state !== 'run') {
     release();
-    sound?.update(0, false, false);
+    sound?.brake(false);
+    sound?.mix(false);
   }
   if (state === 'paused') {
     ui['intro-label'].textContent = onFoot ? 'YAYA MODU · OYUN DURAKLATILDI' : 'KONTAK AÇIK · SÜRÜŞ DURAKLATILDI';
@@ -485,7 +615,7 @@ function setState(next) {
   }
   if (state === 'won') {
     ui['intro-label'].textContent = '03 / 03 · KARTPOSTAL TAMAMLANDI';
-    ui.title.innerHTML = 'GALATA<span>GÖRKEM’İN GECE TURU</span>';
+    ui.title.innerHTML = 'GALATA<span>GÖRKEM’İN GÜNDÜZ TURU</span>';
     ui.subtitle.textContent = 'Üç fotoğraf da tamam! Şimdi istersen Oyun Laboratuvarı’nı açıp şehrin kendi kendine nasıl hareket ettiğini izle.';
     ui.start.innerHTML = 'YENİDEN SÜR <span>↗</span>';
     ui.postcard.hidden = false;
@@ -499,10 +629,19 @@ function activate() {
     checkpoint = 0; savedPose = { ...startPose };
     ui.postcard.hidden = true;
     ui.postcard.replaceChildren();
+    // Two neighbours meet near the starting junction, independent of intro duration.
+    for (const p of people) {
+      if (Math.abs(p.x-6.25)<.5 && Math.abs(Math.max(p.z,p.ez)-48.8)<.1) {
+        p.t=(46.7-p.z)/(p.ez-p.z);
+        p.dir=p.z<p.ez ? 1 : -1;
+        p.placed=false;
+        p.chatUntil=elapsed+2.5;
+      }
+    }
     resetGarage(); setWalkMode(false); chase(1); noticeUntil = 0; ui.notice.textContent = '';
   }
   setState('run');
-  if (onFoot) sound?.update(0, true, false, false);
+  if (onFoot) sound?.brake(false);
 }
 function toggleLab() {
   inLab = !inLab;
@@ -537,6 +676,7 @@ addEventListener('keydown', e => {
     e.preventDefault(); keys.add(e.code);
   }
   if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'KeyH' && state==='run' && !onFoot) sound?.effect('horn');
   if (e.code === 'KeyI') toggleLab();
   if (e.code === 'KeyE') toggleVehicle();
   if (e.code === 'KeyR' && state === 'run') {
@@ -583,12 +723,14 @@ function capture(name) {
   requestAnimationFrame(() => ui.flash.classList.add('shot'));
 }
 
+const frustum = new T.Frustum(), projection = new T.Matrix4(), bounds = new T.Sphere(new T.Vector3(),3);
 let last = performance.now(), hudTick = 0;
 function frame(time) {
   const dt = clamp((time - last) / 1000, 0, .075);
   last = time;
   if (state !== 'paused') {
     elapsed += dt;
+    populate(state === 'intro' ? {x:0,z:-40} : onFoot ? walker : pose);
     moveActors(dt);
     if (state === 'run') {
       if (onFoot) walk(dt);
@@ -598,11 +740,12 @@ function frame(time) {
       camera.position.set(-1.7 + Math.sin(elapsed * .21) * 1.35, 7.4, -29);
       look.set(camera.aspect < 1 ? -5.4 : -16, 16.3, -72);
     }
-    camera.lookAt(look);
-    for (const car of traffic) car.g.visible = car.g.position.distanceToSquared(camera.position) < 85 ** 2;
-    for (const p of people) p.g.visible = p.g.position.distanceToSquared(camera.position) < 57 ** 2;
-    rainfall(dt);
-    beacon.g.visible = state === 'run' && !onFoot;
+    const subject = onFoot ? walker : pose;
+    stream(state === 'intro' ? 0 : subject.x, state === 'intro' ? -40 : subject.z, renderer);
+
+
+
+    beacon.g.visible = state === 'run' && !onFoot && beacon.g.position.distanceToSquared(camera.position) < 95 ** 2;
     beacon.top.rotation.y = elapsed * 1.65;
     beacon.top.position.y = 2.5 + Math.sin(elapsed * 2.65) * .21;
     beacon.ring.scale.setScalar(1 + Math.sin(elapsed * 3) * .092);
@@ -611,18 +754,43 @@ function frame(time) {
   if (time > hudTick) {
     hudTick = time + 80;
     const subject = onFoot ? walker : pose;
-    mapPlayer.setAttribute('transform', `translate(${subject.x} ${subject.z}) rotate(${subject.heading * 180 / Math.PI})`);
+    panMap(subject);
+
     ui.speed.textContent = String(Math.round(Math.abs(pose.speed) * 3.6)).padStart(3, '0');
     ui.tach.style.transform = `scaleX(${Math.abs(pose.speed) / 20})`;
     ui.gear.textContent = pose.speed < -.1 ? 'R' : pose.speed > .1 ? 'D' : 'N';
-    ui.surface.textContent = terrain(pose.x, pose.z);
+    const {x,z}=subject;
+    const levels=soundscape(x,z);
+    sound?.mix(state==='run',levels,onFoot && held('KeyW','KeyS','ArrowUp','ArrowDown'));
+    ui.surface.textContent = levels.harbor>.35 ? 'SAHİL YOLU' : terrain(pose.x,pose.z);
     if (onFoot) {
       const { closest, distance } = nearestCar();
       ui.distance.textContent = distance <= enterDistance ? `E / Bin · ${closest.name}` : `${Math.ceil(distance)} m · Sarı araç işaretine git.`;
     }
     if (inLab) updateLab();
   }
+  const original = camera.position.clone();
+  const eye = landscape(original.x,original.z), target = landscape(look.x,look.z);
+  camera.position.set(eye.x, original.y+eye.y, eye.z);
+  camera.lookAt(target.x,look.y+target.y,target.z);
+  // Three's per-mesh bounds are in grid space. Cull each actor once, in
+  // landscape coordinates, so nearby parts cannot vanish on sharp bends.
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  for (const actor of [...garage,...traffic,...people,...pets]) {
+    const g = actor.g;
+    if (!g.userData.cullAsGroup) {
+      g.traverse(o=>{o.frustumCulled=false;});
+      g.userData.cullAsGroup=true;
+    }
+    const p=landscape(g.position.x,g.position.z);
+    bounds.center.set(p.x,p.y+1,p.z);
+    g.visible=actor===player || (bounds.center.distanceToSquared(camera.position)<(actor.wheels?78:53)**2 && frustum.intersectsSphere(bounds));
+    if (g.visible && actor.wheels) alignVehicle(g);
+  }
   renderer.render(scene, camera);
+  conversation(elapsed,state==='run',muted,people,camera,sound);
+  camera.position.copy(original);
   if (pendingPhoto) {
     capture(pendingPhoto);
     pendingPhoto = undefined;
@@ -633,23 +801,29 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1 ? 66 : 54;
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+  const scale = Math.min(.8, 480 / Math.min(innerWidth, innerHeight));
+  renderer.setSize(Math.round(innerWidth * scale), Math.round(innerHeight * scale), false);
 }
 
 try {
-  renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 } catch (error) {
   console.error('WebGL 2 could not initialize', error);
   ui.subtitle.textContent = '3B sahne başlatılamadı. WebGL 2 destekli güncel bir tarayıcı kullan ve donanım hızlandırmanın açık olduğundan emin ol.';
   ui.start.disabled = true;
 }
 if (renderer) {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.45));
+  renderer.domElement.style.imageRendering = "pixelated";
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.24;
+  renderer.toneMappingExposure = 1;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  // Only static scenery casts sun shadows.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   ui.stage.append(renderer.domElement);
-  makeWorld(scene);
-  avatar = pedestrian(0xdb883e, 0xc79a7f, false);
+  stream = makeWorld(scene, available.map(car => car.home));
+  avatar = pedestrian(0xdb883e, 0xc79a7f);
   avatar.g.visible = false;
   scene.add(avatar.g);
   makeGarage();

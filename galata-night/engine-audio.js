@@ -66,6 +66,6 @@ export function createEngine(context, noise, output) {
     exhaustLevel.gain.setTargetAtTime(.20 + load * .17 + rev * .05, time, .085);
     intakeFilter.frequency.setTargetAtTime(260 + rev * 810, time, .105);
     intakeLevel.gain.setTargetAtTime(.008 + load * (.060 + rev * .035), time, .105);
-    engineLevel.gain.setTargetAtTime(1, time, .068);
+    engineLevel.gain.setTargetAtTime(.22, time, .068);
   };
 }

@@ -7,7 +7,6 @@ const [vendor, game] = await Promise.all([
       resolveDir: process.cwd(),
       contents: `
         export * from 'three';
-        export { Reflector } from 'three/addons/objects/Reflector.js';
         export { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
         export { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
       `,
@@ -16,7 +15,7 @@ const [vendor, game] = await Promise.all([
     write: false, legalComments: 'inline',
   }),
   build({
-    entryPoints: ['game.js'], bundle: true, format: 'cjs',
+    entryPoints: ['game.js'], loader: { '.jpg': 'dataurl', '.mp3': 'dataurl' }, bundle: true, format: 'cjs',
     external: ['three', 'three/*'], write: false,
   }),
 ]);
@@ -26,7 +25,6 @@ const [html, css, license] = await Promise.all(
 const script = code => code.replace(/<\/script/gi, '<\\/script');
 const libraries = `
     "three": GalataThree,
-    "three/addons/objects/Reflector.js": GalataThree,
     "three/addons/geometries/RoundedBoxGeometry.js": GalataThree,
     "three/addons/utils/BufferGeometryUtils.js": GalataThree,`;
 const gameCode = `
